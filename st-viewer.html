@@ -114,26 +114,34 @@
       letter-spacing: 0.3px;
     }
 
-    .status-chip {
+    /* Top-Right Fullscreen Button */
+    .action-btn {
       pointer-events: auto;
       background: var(--panel-bg);
       backdrop-filter: blur(8px);
       border: 1px solid var(--border);
-      padding: 6px 12px;
+      color: var(--text-main);
+      padding: 7px 12px;
       border-radius: 6px;
-      font-size: 11px;
-      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
       display: flex;
       align-items: center;
       gap: 6px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      transition: all 0.15s ease;
     }
 
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #22c55e;
-      box-shadow: 0 0 8px #22c55e;
+    .action-btn:hover {
+      border-color: var(--accent);
+      background: rgba(24, 34, 48, 0.95);
+    }
+
+    .action-btn svg {
+      width: 14px;
+      height: 14px;
+      stroke: var(--accent);
     }
 
     /* Live 3D Axis System Gizmo */
@@ -300,10 +308,14 @@
         <h1 id="tool-title">Straight Punch</h1>
         <span>Krish Metal Corporation • 3D CAD Preview</span>
       </div>
-      <div class="status-chip">
-        <div class="status-dot" id="status-dot"></div>
-        <span id="status-text">Loading model...</span>
-      </div>
+
+      <!-- Fullscreen Toggle Button (Replaces WebGL Status Chip) -->
+      <button class="action-btn" id="btn-fullscreen" onclick="toggleFullscreen()" title="Toggle Fullscreen">
+        <svg id="fs-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+        </svg>
+        <span id="fs-label">Fullscreen</span>
+      </button>
     </div>
 
     <!-- 3D Model Viewer -->
@@ -394,9 +406,10 @@
     const viewport = document.getElementById('viewport');
     const viewer = document.getElementById('cad-viewer');
     const titleEl = document.getElementById('tool-title');
-    const statusText = document.getElementById('status-text');
-    const statusDot = document.getElementById('status-dot');
     const axisSvg = document.getElementById('axis-svg');
+
+    const fsLabel = document.getElementById('fs-label');
+    const fsIcon = document.getElementById('fs-icon');
 
     const controlsPanel = document.getElementById('controls-panel');
     const toggleBtn = document.getElementById('toggle-btn');
@@ -405,6 +418,23 @@
 
     titleEl.textContent = TOOL_TITLE;
     viewer.src = MODEL_URL;
+
+    // Fullscreen Toggle
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        viewport.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      const isFull = !!document.fullscreenElement;
+      fsLabel.textContent = isFull ? 'Exit' : 'Fullscreen';
+      fsIcon.innerHTML = isFull
+        ? '<path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path>'
+        : '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>';
+    });
 
     // Background Switcher (black | grey | white)
     function setBackground(mode) {
@@ -546,16 +576,8 @@
 
     viewer.addEventListener('camera-change', updateAxisGizmo);
     viewer.addEventListener('load', () => {
-      statusText.textContent = 'Ready (WebGL)';
-      statusDot.style.background = '#22c55e';
       applyFinish('machined');
       updateAxisGizmo();
-    });
-
-    viewer.addEventListener('error', () => {
-      statusText.textContent = 'Error loading GLB';
-      statusDot.style.background = '#ef4444';
-      statusDot.style.boxShadow = '0 0 8px #ef4444';
     });
 
     updateAxisGizmo();
