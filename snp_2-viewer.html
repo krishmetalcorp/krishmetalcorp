@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D CAD Viewer — Krish Metal Corporation</title>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #11161d;
+      --panel-bg: rgba(20, 26, 35, 0.90);
+      --border: rgba(148, 163, 184, 0.22);
+      --accent: #38bdf8;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+    }
+
+    /* CAD Viewport with Subtle Engineering Grid */
+    .viewport {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      background-color: #161d26;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        radial-gradient(circle at 50% 45%, #243040 0%, #11161d 75%);
+      background-size: 32px 32px, 32px 32px, 100% 100%;
+      transition: background-color 0.25s ease;
+    }
+
+    /* Background Theme Modes */
+    .viewport.bg-black {
+      background-color: #0b0d11;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        radial-gradient(circle at 50% 45%, #1c2430 0%, #07090c 75%);
+    }
+
+    .viewport.bg-grey {
+      background-color: #6b7280;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+        radial-gradient(circle at 50% 45%, #9ca3af 0%, #4b5563 85%);
+    }
+
+    .viewport.bg-white {
+      background-color: #f3f4f6;
+      background-image:
+        linear-gradient(rgba(15, 23, 42, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(15, 23, 42, 0.07) 1px, transparent 1px),
+        radial-gradient(circle at 50% 45%, #ffffff 0%, #e5e7eb 85%);
+    }
+
+    model-viewer {
+      width: 100%;
+      height: 100%;
+      --poster-color: transparent;
+      outline: none;
+    }
+
+    /* Top Header Overlay */
+    .hud-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .title-badge {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      padding: 8px 14px;
+      border-radius: 6px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .title-badge h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      color: var(--text-main);
+    }
+
+    .title-badge span {
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 0.3px;
+    }
+
+    /* Top-Right Fullscreen Button */
+    .action-btn {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      transition: all 0.15s ease;
+    }
+
+    .action-btn:hover {
+      border-color: var(--accent);
+      background: rgba(24, 34, 48, 0.95);
+    }
+
+    .action-btn svg {
+      width: 14px;
+      height: 14px;
+      stroke: var(--accent);
+    }
+
+    /* Live 3D Axis System Gizmo */
+    .axis-gizmo {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      width: 82px;
+      height: 82px;
+      background: rgba(17, 22, 29, 0.65);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 10;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    .axis-gizmo svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* Collapsible Controls Wrapper */
+    .controls-wrapper {
+      position: absolute;
+      bottom: 16px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .toggle-btn {
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+      transition: all 0.15s ease;
+    }
+
+    .toggle-btn:hover,
+    .toggle-btn.open {
+      border-color: var(--accent);
+      background: rgba(24, 34, 48, 0.95);
+    }
+
+    .toggle-btn svg {
+      width: 14px;
+      height: 14px;
+      stroke: var(--accent);
+    }
+
+    /* Collapsible Panel */
+    .controls-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      width: 248px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transform-origin: bottom right;
+      transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
+    }
+
+    .controls-panel.collapsed {
+      opacity: 0;
+      transform: translateY(8px) scale(0.96);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .panel-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .panel-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--text-muted);
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 5px;
+    }
+
+    .btn-grid.cols-4 {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .btn-grid.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    button.ctrl-btn {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      border: 1px solid transparent;
+      padding: 6px 6px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    button.ctrl-btn:hover {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    button.ctrl-btn.active {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .panel-hint {
+      border-top: 1px solid var(--border);
+      padding-top: 8px;
+      font-size: 10px;
+      color: rgba(148, 163, 184, 0.75);
+      text-align: center;
+      line-height: 1.4;
+    }
+
+    @media (max-width: 600px) {
+      .axis-gizmo { width: 68px; height: 68px; bottom: 12px; left: 12px; }
+      .controls-wrapper { bottom: 12px; right: 12px; }
+      .controls-panel { width: 224px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="viewport bg-black" id="viewport">
+    <!-- Top Info Overlay -->
+    <div class="hud-top">
+      <div class="title-badge">
+        <h1 id="tool-title">Semi Goose Neck Punch</h1>
+        <span>Krish Metal Corporation • 3D CAD Preview</span>
+      </div>
+
+      <!-- Smart Fullscreen Button -->
+      <button class="action-btn" id="btn-fullscreen" onclick="toggleFullscreen()" title="Open Fullscreen">
+        <svg id="fs-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+        </svg>
+        <span id="fs-label">Fullscreen</span>
+      </button>
+    </div>
+
+    <!-- 3D Model Viewer -->
+    <model-viewer
+      id="cad-viewer"
+      alt="3D Press Brake Tooling Model"
+      camera-controls
+      auto-rotate
+      auto-rotate-delay="1500"
+      rotation-per-second="18deg"
+      shadow-intensity="1.2"
+      shadow-softness="0.7"
+      exposure="0.7"
+      tone-mapping="commerce"
+      environment-image="neutral"
+      camera-orbit="40deg 68deg 105%"
+      min-camera-orbit="auto auto 30%"
+      max-camera-orbit="auto auto 300%"
+      interaction-prompt="none">
+    </model-viewer>
+
+    <!-- Live 3D Coordinate Axis Triad -->
+    <div class="axis-gizmo" title="World Coordinate System (X, Y, Z)">
+      <svg id="axis-svg" viewBox="-52 -52 104 104"></svg>
+    </div>
+
+    <!-- Collapsible Controls Menu (Collapsed by Default) -->
+    <div class="controls-wrapper" id="controls-wrapper">
+      <div class="controls-panel collapsed" id="controls-panel">
+        <div class="panel-group">
+          <div class="panel-label">Camera Views</div>
+          <div class="btn-grid cols-4">
+            <button class="ctrl-btn" onclick="setView('40deg 68deg 105%')">ISO</button>
+            <button class="ctrl-btn" onclick="setView('0deg 90deg 105%')">Front</button>
+            <button class="ctrl-btn" onclick="setView('90deg 90deg 105%')">Side</button>
+            <button class="ctrl-btn" onclick="setView('0deg 0deg 105%')">Top</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <div class="panel-label">Surface Finish</div>
+          <div class="btn-grid cols-3">
+            <button class="ctrl-btn active" id="btn-machined" onclick="applyFinish('machined')">Steel</button>
+            <button class="ctrl-btn" id="btn-chrome" onclick="applyFinish('chrome')">Chrome</button>
+            <button class="ctrl-btn" id="btn-oxide" onclick="applyFinish('oxide')">Oxide</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <div class="panel-label">Background</div>
+          <div class="btn-grid cols-3">
+            <button class="ctrl-btn active" id="btn-bg-black" onclick="setBackground('black')">Black</button>
+            <button class="ctrl-btn" id="btn-bg-grey" onclick="setBackground('grey')">Grey</button>
+            <button class="ctrl-btn" id="btn-bg-white" onclick="setBackground('white')">White</button>
+          </div>
+        </div>
+
+        <div class="panel-group">
+          <div class="panel-label">Options</div>
+          <div class="btn-grid">
+            <button class="ctrl-btn active" id="btn-rotate" onclick="toggleRotate()">Auto-Rotate</button>
+            <button class="ctrl-btn" onclick="resetView()">Reset View</button>
+          </div>
+        </div>
+
+        <div class="panel-hint">
+          Left Drag: Orbit &nbsp;•&nbsp; Scroll: Zoom<br>Right Drag / Shift+Drag: Pan
+        </div>
+      </div>
+
+      <button class="toggle-btn" id="toggle-btn" onclick="toggleControls()" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span id="toggle-label">Controls</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // EDIT THESE THREE LINES FOR EACH TOOL FILE
+    // ==========================================
+    const MODEL_URL  = "https://krishmetalcorp.github.io/krishmetalcorp/SNP_2.glb";
+    const TOOL_TITLE = "Semi Goose Neck Punch";
+    const VIEWER_URL = "https://krishmetalcorp.github.io/krishmetalcorp/snp_2-viewer.html";
+
+    const viewport = document.getElementById('viewport');
+    const viewer = document.getElementById('cad-viewer');
+    const titleEl = document.getElementById('tool-title');
+    const axisSvg = document.getElementById('axis-svg');
+
+    const fsLabel = document.getElementById('fs-label');
+    const fsIcon = document.getElementById('fs-icon');
+
+    const controlsPanel = document.getElementById('controls-panel');
+    const toggleBtn = document.getElementById('toggle-btn');
+    const toggleLabel = document.getElementById('toggle-label');
+    const controlsWrapper = document.getElementById('controls-wrapper');
+
+    titleEl.textContent = TOOL_TITLE;
+    viewer.src = MODEL_URL;
+
+    // Smart Fullscreen (Native Fullscreen + New-Tab Fallback for Google Sites iframes)
+    function toggleFullscreen() {
+      const canNativeFullscreen =
+        document.fullscreenEnabled ||
+        document.webkitFullscreenEnabled;
+
+      // If Google Sites iframe restricts fullscreen, open standalone viewer in a new tab
+      if (!canNativeFullscreen) {
+        window.open(VIEWER_URL, '_blank', 'noopener,noreferrer');
+        return;
+      }
+
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+        const req =
+          viewport.requestFullscreen ||
+          viewport.webkitRequestFullscreen ||
+          viewport.msRequestFullscreen;
+
+        if (req) {
+          Promise.resolve(req.call(viewport)).catch(() => {
+            window.open(VIEWER_URL, '_blank', 'noopener,noreferrer');
+          });
+        } else {
+          window.open(VIEWER_URL, '_blank', 'noopener,noreferrer');
+        }
+      } else {
+        (document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen)?.call(document);
+      }
+    }
+
+    function updateFullscreenButton() {
+      const isFull = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      fsLabel.textContent = isFull ? 'Exit' : 'Fullscreen';
+      fsIcon.innerHTML = isFull
+        ? '<path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path>'
+        : '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>';
+    }
+
+    document.addEventListener('fullscreenchange', updateFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+
+    // Background Switcher (black | grey | white)
+    function setBackground(mode) {
+      viewport.classList.remove('bg-black', 'bg-grey', 'bg-white');
+      viewport.classList.add(`bg-${mode}`);
+
+      ['black', 'grey', 'white'].forEach(k => {
+        document.getElementById(`btn-bg-${k}`).classList.toggle('active', k === mode);
+      });
+    }
+
+    // Collapsible Panel Toggle
+    function toggleControls(forceState) {
+      const shouldOpen = typeof forceState === 'boolean'
+        ? forceState
+        : controlsPanel.classList.contains('collapsed');
+
+      controlsPanel.classList.toggle('collapsed', !shouldOpen);
+      toggleBtn.classList.toggle('open', shouldOpen);
+      toggleBtn.setAttribute('aria-expanded', String(shouldOpen));
+      toggleLabel.textContent = shouldOpen ? 'Close' : 'Controls';
+    }
+
+    // Auto-collapse when clicking outside the panel on the 3D model
+    document.addEventListener('pointerdown', (e) => {
+      if (!controlsWrapper.contains(e.target) && !controlsPanel.classList.contains('collapsed')) {
+        toggleControls(false);
+      }
+    });
+
+    // Steel Finish Presets (RGBA Base Color, Metallic, Roughness, Exposure)
+    const finishes = {
+      machined: {
+        color: [0.72, 0.76, 0.80, 1.0],
+        metallic: 0.94,
+        roughness: 0.32,
+        exposure: 0.70
+      },
+      chrome: {
+        color: [0.85, 0.88, 0.92, 1.0],
+        metallic: 1.0,
+        roughness: 0.14,
+        exposure: 0.65
+      },
+      oxide: {
+        color: [0.22, 0.24, 0.27, 1.0],
+        metallic: 0.85,
+        roughness: 0.38,
+        exposure: 0.95
+      }
+    };
+
+    function applyFinish(type) {
+      if (!viewer.model) return;
+      const preset = finishes[type];
+      if (!preset) return;
+
+      for (const material of viewer.model.materials) {
+        material.pbrMetallicRoughness.setBaseColorFactor(preset.color);
+        material.pbrMetallicRoughness.setMetallicFactor(preset.metallic);
+        material.pbrMetallicRoughness.setRoughnessFactor(preset.roughness);
+      }
+      viewer.exposure = preset.exposure;
+
+      ['machined', 'chrome', 'oxide'].forEach(k => {
+        document.getElementById(`btn-${k}`).classList.toggle('active', k === type);
+      });
+    }
+
+    function setView(orbit) {
+      viewer.autoRotate = false;
+      document.getElementById('btn-rotate').classList.remove('active');
+      viewer.cameraOrbit = orbit;
+      viewer.cameraTarget = 'auto auto auto';
+    }
+
+    function resetView() {
+      viewer.cameraOrbit = '40deg 68deg 105%';
+      viewer.cameraTarget = 'auto auto auto';
+      viewer.fieldOfView = 'auto';
+    }
+
+    function toggleRotate() {
+      viewer.autoRotate = !viewer.autoRotate;
+      document.getElementById('btn-rotate').classList.toggle('active', viewer.autoRotate);
+    }
+
+    // ==========================================
+    // LIVE 3D COORDINATE AXIS TRIAD (X / Y / Z)
+    // ==========================================
+    const axes = [
+      { label: 'X', vec: [1, 0, 0], color: '#ef4444' }, // Red
+      { label: 'Y', vec: [0, 1, 0], color: '#22c55e' }, // Green
+      { label: 'Z', vec: [0, 0, 1], color: '#3b82f6' }  // Blue
+    ];
+
+    function updateAxisGizmo() {
+      const orbit = viewer.getCameraOrbit();
+      const theta = orbit.theta;
+      const phi = orbit.phi;
+
+      const sinT = Math.sin(theta), cosT = Math.cos(theta);
+      const sinP = Math.sin(phi),   cosP = Math.cos(phi);
+
+      const right   = [ cosT, 0, -sinT ];
+      const forward = [ -sinP * sinT, -cosP, -sinP * cosT ];
+      const up = [
+        forward[1] * right[2] - forward[2] * right[1],
+        forward[2] * right[0] - forward[0] * right[2],
+        forward[0] * right[1] - forward[1] * right[0]
+      ];
+
+      const scale = 30;
+      const projected = axes.map(a => {
+        const x = a.vec[0] * right[0]   + a.vec[1] * right[1]   + a.vec[2] * right[2];
+        const y = a.vec[0] * up[0]      + a.vec[1] * up[1]      + a.vec[2] * up[2];
+        const z = a.vec[0] * forward[0] + a.vec[1] * forward[1] + a.vec[2] * forward[2];
+        return { ...a, px: x * scale, py: -y * scale, depth: z };
+      });
+
+      projected.sort((a, b) => a.depth - b.depth);
+
+      let svgContent = '';
+      for (const a of projected) {
+        const lx = a.px * 1.32;
+        const ly = a.py * 1.32;
+        const opacity = a.depth < 0 ? '1' : '0.6';
+        svgContent += `
+          <line x1="0" y1="0" x2="${a.px.toFixed(1)}" y2="${a.py.toFixed(1)}"
+                stroke="${a.color}" stroke-width="2.6" stroke-linecap="round" opacity="${opacity}" />
+          <circle cx="${a.px.toFixed(1)}" cy="${a.py.toFixed(1)}" r="2.8" fill="${a.color}" opacity="${opacity}" />
+          <text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}"
+                fill="${a.color}" font-size="11" font-weight="700" text-anchor="middle" opacity="${opacity}">${a.label}</text>
+        `;
+      }
+      svgContent += `<circle cx="0" cy="0" r="3" fill="#e2e8f0" />`;
+      axisSvg.innerHTML = svgContent;
+    }
+
+    viewer.addEventListener('camera-change', updateAxisGizmo);
+    viewer.addEventListener('load', () => {
+      applyFinish('machined');
+      updateAxisGizmo();
+    });
+
+    updateAxisGizmo();
+  </script>
+</body>
+</html>
